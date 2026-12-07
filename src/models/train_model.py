@@ -2,7 +2,8 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
 import matplotlib.pyplot as plt
-#from LearningAlgorithms import ClassificationAlgorithms
+
+# from LearningAlgorithms import ClassificationAlgorithms
 import seaborn as sns
 import itertools
 from sklearn.metrics import accuracy_score, confusion_matrix
@@ -21,6 +22,8 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.neural_network import MLPRegressor
 from sklearn.preprocessing import StandardScaler
 
+from sklearn.linear_model import Ridge
+
 from catboost import CatBoostRegressor
 
 # Plot settings
@@ -36,14 +39,17 @@ df = pd.read_pickle("../../data/interim/03_data_features_hr.pkl")
 df_set = df.dropna()
 df_set.info()
 df_set = df_set[df_set["bit-year"] != "2026"]
-df_set = df_set.drop(["sigla", "medidor", "bit-year"], axis=1)
+df_set = df_set.drop(["activo", "medidor"], axis=1)
 
-X = df_set.drop("target", axis=1)
-y = df_set["target"]
+# Model
+features = list(df_set.columns[1:28])
+label = "target"
+ano_corte = "2025"
+test_df = df_set[df_set["bit-year"] == ano_corte]
+train_df = df_set[df_set["bit-year"] != ano_corte]
 
-X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.25, random_state=10
-)
+X_train, y_train = train_df[features], train_df[label]
+X_test, y_test = test_df[features], test_df[label]
 
 # Histograma
 fig, ax = plt.subplots(figsize=(10, 5))
@@ -74,26 +80,33 @@ plt.show()
 # --------------------------------------------------------------
 # Split feature subsets
 # --------------------------------------------------------------
-
 # Seleccion de variables
 numeric_features = [
+    "uso_anual",
+    "dias_utilizados",
+    "uso_promedio",
+    "uso_std",
+    "uso_max",
+    "log_med_ini",
+    "log_med_fin",
     "edad",
-    "log_ulectura",
+    "type_loc_mean_usage",
+    "type_mean_usage",
     "uso_t_1",
     "uso_t_2",
     "uso_t_3",
+    "dias_t_1",
+    "dias_t_2",
+    "dias_t_3",
     "media_2_anos",
     "media_3_anos",
-    "media_5_anos",
     "trend_1",
     "trend_2",
     "growth_pct",
+    "std_2_anos",
     "std_3_anos",
-    "std_5_anos",
     "uso_por_dia",
     "uso_vs_media",
-    "type_mean_usage",
-    "type_loc_mean_usage",
 ]
 
 categorical_features = ["type", "loc"]
@@ -102,44 +115,55 @@ categorical_features = ["type", "loc"]
 
 feature_set_1 = numeric_features
 
-feature_set_2 = [
-    "uso_t_1",
-    "uso_t_2",
-    "uso_t_3",
-    "media_3_anos",
-    "trend_1",
-    "std_3_anos",
-]
+feature_set_2 = numeric_features + categorical_features
 
-feature_set_3 = numeric_features + categorical_features
-
-feature_set_4 = [
-    "edad",
-    "log_ulectura",
-    "uso_t_1",
-    "media_3_anos",
-    "trend_1",
-    "std_3_anos",
-    "type",
-    "loc",
-]
-
-feature_set_5 = [
+feature_set_3 = [
     "uso_anual",
     "dias_utilizados",
     "uso_promedio",
-    "edad",
-    "loc",
-    "type",
-    "type_loc_mean_usage",
+    "uso_std",
+    "uso_max",
     "uso_t_1",
     "uso_t_2",
     "uso_t_3",
     "dias_t_1",
     "dias_t_2",
+    "dias_t_3",
+    "media_2_anos",
     "media_3_anos",
-    
+    "trend_1",
+    "trend_2",
+    "growth_pct",
+    "std_2_anos",
+    "std_3_anos",
+    "uso_por_dia",
+    "uso_vs_media",
 ]
+
+
+feature_set_4 = [
+    "uso_anual",
+    "dias_utilizados",
+    "uso_promedio",
+    "uso_std",
+    "uso_max",
+    "log_med_ini",
+    "log_med_fin",
+    "edad",
+    "type_loc_mean_usage",
+    "type_mean_usage",
+    "uso_t_1",
+    "dias_t_1",
+    "media_2_anos",
+    "trend_1",
+    "std_2_anos",
+    "uso_por_dia",
+    "uso_vs_media",
+    "type",
+    "loc",
+]
+
+feature_set_5 = feature_set_3 + categorical_features
 
 
 # --------------------------------------------------------------
@@ -193,10 +217,10 @@ possible_feature_sets = [
 
 feature_names = [
     "Numerical Features",
-    "Historical Usage",
     "All Features",
+    "Historical Usage",
     "Reduced Set",
-    "Selected features",
+    "Cat. Hist. Usage",
     "Top 10",
     "KBest",
 ]
@@ -252,7 +276,7 @@ for features, feature_name in zip(
     # Regression models
     # ----------------------------------------------------------
     models = {
-        "Linear Regression": LinearRegression(),
+        "Ridge Regression": Ridge(alpha=1.0, solver="lsqr"),
         "Decision Tree": DecisionTreeRegressor(random_state=42),
         "Random Forest": RandomForestRegressor(
             n_estimators=500,
