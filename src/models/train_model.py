@@ -38,7 +38,7 @@ df = pd.read_pickle("../../data/interim/03_data_features_hr.pkl")
 # --------------------------------------------------------------
 df_set = df.dropna()
 df_set.info()
-df_set = df_set[df_set["bit-year"] != "2026"]
+df_set = df_set[(df_set["bit-year"] != "2026")]
 df_set = df_set.drop(["activo", "medidor"], axis=1)
 
 # Model
