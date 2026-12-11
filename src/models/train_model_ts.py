@@ -17,7 +17,7 @@ del df_set["type"]
 del df_set["loc"]
 
 # Model
-features = list(df_set.columns[1:21])
+features = list(df_set.columns[1:20])
 label = "target"
 fecha_corte = "2026-01-31"
 test_df = df_set[df_set["FECHA"] >= fecha_corte]
@@ -76,12 +76,14 @@ temp_df = pd.concat([df_future_work, nueva_fila], ignore_index=True)
 temp_df.loc[temp_df["FECHA"] == fecha, "delta"] = temp_df.loc[
     temp_df["FECHA"] == fecha + pd.offsets.MonthEnd(-1), "target"
 ].values[0]
+
 temp_df.loc[temp_df["FECHA"] == fecha, "edad"] = fecha.year - (
     temp_df.loc[
         temp_df["FECHA"] == fecha + pd.offsets.MonthEnd(-1), "year_feature"
     ].values[0]
     - temp_df.loc[temp_df["FECHA"] == fecha + pd.offsets.MonthEnd(-1), "edad"].values[0]
 )
+
 temp_df.loc[temp_df["FECHA"] == fecha, "year_feature"] = fecha.year
 temp_df.loc[temp_df["FECHA"] == fecha, "month"] = fecha.month
 temp_df.loc[temp_df["FECHA"] == fecha, "quarter"] = fecha.quarter
@@ -96,7 +98,7 @@ for lag in [1, 2, 3, 6, 12]:
     temp_df.loc[temp_df["FECHA"] == fecha, f"lag_{lag}"] = temp_df["delta"].shift(lag)
 
     # Recalculamos Rolling Means
-for rolling in [1, 2, 3, 6, 12]:
+for rolling in [2, 3, 6, 12]:
     temp_df.loc[temp_df["FECHA"] == fecha, f"rolling_mean_{rolling}"] = (
         temp_df["delta"].shift(1).rolling(rolling).mean()
     )
@@ -111,10 +113,8 @@ X_row = temp_df[temp_df["FECHA"] == fecha][features]
 pred_val = reg.predict(X_row)
 temp_df.loc[temp_df["FECHA"] == fecha, "target"] = pred_val
 
-temp_df = pd.concat([df_future_work, nueva_fila], ignore_index=True)
-
 # Hasta Diciembre 2027
-for fecha in fechas_2027:
+for fecha in fechas_2027[1:]:
     # 1. Creamos una fila temporal para la fecha a predecir
     nueva_fila = pd.DataFrame({"FECHA": [fecha]})
 
@@ -157,7 +157,7 @@ for fecha in fechas_2027:
         )
 
     # Recalculamos Rolling Means
-    for rolling in [1, 2, 3, 6, 12]:
+    for rolling in [2, 3, 6, 12]:
         temp_df.loc[temp_df["FECHA"] == fecha, f"rolling_mean_{rolling}"] = (
             temp_df["delta"].shift(1).rolling(rolling).mean()
         )

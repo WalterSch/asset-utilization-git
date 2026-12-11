@@ -53,7 +53,7 @@ for i, sigla in enumerate(siglas):
     df_set = df_set.drop(columns=["sigla", "medidor", "type", "loc"])
 
     # Features y target
-    features = list(df_set.columns[1:21])
+    features = list(df_set.columns[1:20])
     label = "target"
 
     # División cronológica
@@ -185,8 +185,8 @@ results_df.to_excel("../../data/interim/validate_results.xlsx")
 
 results = pd.DataFrame(
     {
-        "real": results_df[results_df["type"] == "CARGADOR FRONTAL"]["uso_real"],
-        "pred": results_df[results_df["type"] == "CARGADOR FRONTAL"]["uso_predicho"],
+        "real": results_df[results_df["type"] == "CAMIONETA"]["uso_real"],
+        "pred": results_df[results_df["type"] == "CAMIONETA"]["uso_predicho"],
     }
 )
 

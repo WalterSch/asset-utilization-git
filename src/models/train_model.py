@@ -1,30 +1,18 @@
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import train_test_split
 import matplotlib.pyplot as plt
-
-# from LearningAlgorithms import ClassificationAlgorithms
 import seaborn as sns
-import itertools
-from sklearn.metrics import accuracy_score, confusion_matrix
-
-from sklearn.compose import ColumnTransformer
-from sklearn.preprocessing import OneHotEncoder
-from sklearn.pipeline import Pipeline
 
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
-from sklearn.linear_model import LinearRegression
+from sklearn.linear_model import Ridge
+from catboost import CatBoostRegressor
 from sklearn.tree import DecisionTreeRegressor
 from sklearn.ensemble import RandomForestRegressor, GradientBoostingRegressor
-from sklearn.ensemble import RandomForestRegressor
-
 from sklearn.neural_network import MLPRegressor
+
 from sklearn.preprocessing import StandardScaler
 
-from sklearn.linear_model import Ridge
-
-from catboost import CatBoostRegressor
 
 # Plot settings
 plt.style.use("fivethirtyeight")
@@ -38,13 +26,13 @@ df = pd.read_pickle("../../data/interim/03_data_features_hr.pkl")
 # --------------------------------------------------------------
 df_set = df.dropna()
 df_set.info()
-df_set = df_set[(df_set["bit-year"] != "2026")]
+df_set = df_set[(df_set["bit-year"] != 2026)]
 df_set = df_set.drop(["activo", "medidor"], axis=1)
 
 # Model
 features = list(df_set.columns[1:28])
 label = "target"
-ano_corte = "2025"
+ano_corte = 2025
 test_df = df_set[df_set["bit-year"] == ano_corte]
 train_df = df_set[df_set["bit-year"] != ano_corte]
 
@@ -87,8 +75,8 @@ numeric_features = [
     "uso_promedio",
     "uso_std",
     "uso_max",
-    "log_med_ini",
-    "log_med_fin",
+    "med_ini",
+    "med_fin",
     "edad",
     "type_loc_mean_usage",
     "type_mean_usage",
@@ -147,8 +135,8 @@ feature_set_4 = [
     "uso_promedio",
     "uso_std",
     "uso_max",
-    "log_med_ini",
-    "log_med_fin",
+    "med_ini",
+    "med_fin",
     "edad",
     "type_loc_mean_usage",
     "type_mean_usage",

@@ -29,6 +29,27 @@ df = pd.read_pickle("../../data/interim/02_outliers_removed_chauvenets.pkl")
 df = df.dropna()
 df.info()
 
+df = df.reset_index()
+
+# Rango completo de meses
+full_dates = pd.date_range(start=df["FECHA"].min(), end=df["FECHA"].max(), freq="D")
+
+# Todos los equipos
+all_siglas = df["activo"].unique()
+
+# Grilla completa
+full_index = pd.MultiIndex.from_product(
+    [all_siglas, full_dates], names=["activo", "FECHA"]
+)
+
+# Expandir
+df = df.set_index(["activo", "FECHA"]).reindex(full_index).reset_index()
+
+df["bit-year"] = df["FECHA"].dt.year
+df["bit-year"] = df["bit-year"].astype(int)
+
+df = df.sort_values(["activo", "bit-year"])
+
 # --------------------------------------------------------------
 # Agregacion inicial: km
 # --------------------------------------------------------------
@@ -44,11 +65,6 @@ annual = df.groupby(["activo", "bit-year"], as_index=False).agg(
     med_fin=("fin", "max"),
 )
 
-annual["log_med_ini"] = np.log1p(annual["med_ini"])
-annual["log_med_fin"] = np.log1p(annual["med_fin"])
-del annual["med_ini"]
-del annual["med_fin"]
-
 # --------------------------------------------------------------
 # Features del equipo
 # --------------------------------------------------------------
@@ -59,7 +75,6 @@ annual = pd.merge(
     left=annual, right=year, how="left", left_on="activo", right_on="activo"
 )
 annual["edad"] = annual["bit-year"].astype(int) - annual["year"].astype(int)
-annual = annual.dropna()
 annual = annual[annual["edad"] >= 0]
 del annual["year"]
 
@@ -68,14 +83,12 @@ loc = df.groupby("activo")["loc"].last().reset_index()
 annual = pd.merge(
     left=annual, right=loc, how="left", left_on="activo", right_on="activo"
 )
-annual = annual.dropna()
 
 # type
 types = df.groupby("activo")["type"].last().reset_index()
 annual = pd.merge(
     left=annual, right=types, how="left", left_on="activo", right_on="activo"
 )
-annual = annual.dropna()
 
 # --------------------------------------------------------------
 # Uso promedio por tipología en la provincia
@@ -144,7 +157,8 @@ annual["trend_2"] = annual["uso_t_1"] - annual["media_3_anos"]
 # Variación porcentual
 # --------------------------------------------------------------
 print("Variación porcentual...")
-annual["growth_pct"] = annual["uso_t_1"] / annual["uso_t_2"] - 1
+
+annual["growth_pct"] = annual["uso_t_1"] / annual["uso_t_2"].replace(0, np.nan) - 1
 
 # --------------------------------------------------------------
 # Estabilidad histórica
@@ -161,13 +175,15 @@ annual["std_3_anos"] = annual.groupby("activo")["uso_anual"].transform(
 # Intensidad operacional
 # --------------------------------------------------------------
 print("Intensidad operacional...")
-annual["uso_por_dia"] = annual["uso_anual"] / annual["dias_utilizados"]
+annual["uso_por_dia"] = annual["uso_anual"] / annual["dias_utilizados"].replace(
+    0, np.nan
+)
 
 # --------------------------------------------------------------
 # Ranking
 # --------------------------------------------------------------
 print("Ranking...")
-annual["uso_vs_media"] = annual["uso_t_1"] / annual["media_3_anos"]
+annual["uso_vs_media"] = annual["uso_t_1"] / annual["media_3_anos"].replace(0, np.nan)
 
 # --------------------------------------------------------------
 # Separar por odómetro/horómetro
@@ -182,12 +198,17 @@ annual = pd.merge(
 # --------------------------------------------------------------
 annual["target"] = annual.groupby("activo")["uso_anual"].shift(-1)
 
+annual = annual.dropna()
+annual = annual[annual["target"] > 0]
+
 annual_hr = annual[annual["medidor"] == "HOROMET"]
 annual_km = annual[annual["medidor"] == "ODOMKM"]
 
 # --------------------------------------------------------------
 # Export
 # --------------------------------------------------------------
+annual.to_pickle("../../data/interim/03_data_features.pkl")
+annual.to_csv("../../data/interim/03_data_features.csv")
 
 annual_hr.to_pickle("../../data/interim/03_data_features_hr.pkl")
 annual_hr.to_csv("../../data/interim/03_data_features_hr.csv")
