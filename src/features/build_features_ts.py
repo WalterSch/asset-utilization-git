@@ -63,6 +63,8 @@ fig, ax = plt.subplots()
 sns.lineplot(data=df_aux, x="FECHA", y="delta")
 ax.tick_params(axis="x", rotation=90)
 
+df["FECHA_aux"] = df.index
+
 # monthly order volume
 sampling = {
     "sigla": "last",
@@ -77,11 +79,15 @@ sampling = {
     "year": "last",
     "ulectura": "last",
     "delta": "sum",
+    "FECHA_aux": "nunique",
 }
 
 df_resampled = (
     df.groupby([pd.Grouper(freq="ME"), "activo"]).agg(sampling).dropna().reset_index()
 )
+
+df_resampled = df_resampled.rename(columns={"FECHA_aux": "dias"})
+
 
 # --------------------------------------------------------------
 # SAMPLING
@@ -205,6 +211,9 @@ df_resampled = df_resampled.rename(columns={"type_y": "type"})
 # delta
 df_resampled["delta"] = df_resampled["delta"].fillna(0)
 
+# dias
+df_resampled["dias"] = df_resampled["dias"].fillna(0)
+
 # promedio delta anual
 anual_mean_df = pd.pivot_table(
     df_resampled,
@@ -227,8 +236,19 @@ anual_mean_sigla_df = pd.pivot_table(
 
 anual_mean_sigla_df.to_excel("../../reports/delta_promedio_anual_sigla_ano.xlsx")
 
+# sigla
+df_resampled = pd.merge(
+    left=df_resampled,
+    right=df_resampled.groupby("activo")["sigla"].last().reset_index(),
+    how="left",
+    left_on="activo",
+    right_on="activo",
+)
 
-del df_resampled["activo"]
+del df_resampled["sigla_x"]
+df_resampled = df_resampled.rename(columns={"sigla_y": "sigla"})
+
+# del df_resampled["activo"]
 del df_resampled["ini"]
 del df_resampled["fin"]
 del df_resampled["region"]
@@ -253,14 +273,18 @@ df_resampled["year_feature"] = df_resampled["FECHA"].dt.year
 df_resampled["month_sin"] = np.sin(2 * np.pi * df_resampled["month"] / 12)
 df_resampled["month_cos"] = np.cos(2 * np.pi * df_resampled["month"] / 12)
 
+# Ordenamiento temporal
+df_resampled = df_resampled.sort_values(["sigla", "FECHA"]).reset_index(drop=True)
+
 # Lag Features
 lags = [1, 2, 3, 6, 12]
 
 for lag in lags:
     df_resampled[f"lag_{lag}"] = df_resampled.groupby("sigla")["delta"].shift(lag)
 
-# Ordenamiento temporal
-df_resampled = df_resampled.sort_values(["sigla", "FECHA"]).reset_index(drop=True)
+# Lag Days
+for lag in lags:
+    df_resampled[f"lag_days_{lag}"] = df_resampled.groupby("sigla")["dias"].shift(lag)
 
 # Rolling Means Features
 for rolling in [2, 3, 6, 12]:
@@ -274,10 +298,24 @@ for std in [3, 6, 12]:
         "delta"
     ].transform(lambda x: x.shift(1).rolling(std).std())
 
-# Target
+# --------------------------------------------------------------
+# TARGETS
+# --------------------------------------------------------------
+
+# Target: utilización del mes siguiente
 df_resampled["target"] = df_resampled.groupby("sigla")["delta"].shift(-1)
 
-df_resampled = df_resampled.dropna()
+# Target: días del mes siguiente
+df_resampled["target_days"] = df_resampled.groupby("sigla")["dias"].shift(-1)
 
+# Fecha del período objetivo
+df_resampled["target_date"] = df_resampled["FECHA"] + pd.offsets.MonthEnd(1)
+
+# --------------------------------------------------------------
+# EXPORT
+# --------------------------------------------------------------
+
+# Dataset completo para entrenamiento e inferencia
 df_resampled.to_pickle("../../data/interim/03_data_features_ts.pkl")
-df_resampled.to_csv("../../data/interim/03_data_features_ts.csv")
+
+df_resampled.to_csv("../../data/interim/03_data_features_ts.csv", index=False)

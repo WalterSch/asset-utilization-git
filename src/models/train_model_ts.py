@@ -8,16 +8,38 @@ from xgboost import XGBRegressor
 df = pd.read_pickle("../../data/interim/03_data_features_ts.pkl")
 
 # Set Activo
-sigla = "16N-KDMA-1565"
-df_set = df[df["sigla"] == sigla]
+sigla = "5F-KDNI-1171"
+activo = df.loc[df["sigla"] == sigla, "activo"].values[0]
+df_set = df[df["activo"] == activo]
 
+del df_set["activo"]
 del df_set["sigla"]
 del df_set["medidor"]
 del df_set["type"]
 del df_set["loc"]
 
+df_set = df_set.dropna()
+
+features = [
+    "delta",
+    "month",
+    "quarter",
+    "lag_1",
+    "lag_2",
+    "lag_3",
+    "lag_6",
+    "lag_12",
+    "rolling_mean_2",
+    "rolling_mean_3",
+    "rolling_mean_6",
+    "rolling_mean_12",
+    "rolling_std_3",
+    "rolling_std_6",
+    "rolling_std_12",
+]
+
 # Model
-features = list(df_set.columns[1:20])
+# features = list(df_set.columns[1:20])
 label = "target"
 fecha_corte = "2026-01-31"
 test_df = df_set[df_set["FECHA"] >= fecha_corte]
@@ -216,6 +238,29 @@ for _, row in df_set.iterrows():
         va="top",
         fontsize=8,
         color="blue",
+    )
+
+
+years = pd.date_range(
+    start=df_set["FECHA"].min(), end=temp_df["FECHA"].max(), freq="YS"
+)
+
+for fecha in years:
+    # Línea vertical
+    ax.axvline(x=fecha, color="gray", linestyle="--", linewidth=1.2, alpha=0.7)
+
+    # Etiqueta del año
+    ax.text(
+        fecha,
+        0.98,
+        str(fecha.year),
+        transform=ax.get_xaxis_transform(),
+        rotation=0,
+        ha="left",
+        va="top",
+        fontsize=10,
+        fontweight="bold",
+        color="gray",
     )
 
 ax.tick_params(axis="x", rotation=90)

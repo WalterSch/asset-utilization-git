@@ -20,7 +20,7 @@ plt.rcParams["figure.dpi"] = 150
 # Load data
 # --------------------------------------------------------------
 
-df = pd.read_pickle("../../data/interim/03_data_features_hr.pkl")
+df = pd.read_pickle("../../data/interim/03_data_features_km.pkl")
 
 df_set = df.dropna().copy()
 
@@ -42,31 +42,16 @@ print(f"Registros de prueba: {len(test_df)}")
 # --------------------------------------------------------------
 
 numeric_features = [
+    "type_loc_mean_usage",
     "uso_anual",
+    "uso_t_2",
+    "media_3_anos",
+    "media_2_anos",
+    "dias_t_1",
+    "uso_t_3",
+    "uso_t_1",
     "dias_utilizados",
     "uso_promedio",
-    "uso_std",
-    "uso_max",
-    "log_med_ini",
-    "log_med_fin",
-    "edad",
-    "type_loc_mean_usage",
-    "type_mean_usage",
-    "uso_t_1",
-    "uso_t_2",
-    "uso_t_3",
-    "dias_t_1",
-    "dias_t_2",
-    "dias_t_3",
-    "media_2_anos",
-    "media_3_anos",
-    "trend_1",
-    "trend_2",
-    "growth_pct",
-    "std_2_anos",
-    "std_3_anos",
-    "uso_por_dia",
-    "uso_vs_media",
 ]
 
 label = "target"
@@ -77,35 +62,8 @@ y_train = train_df[label]
 X_test = test_df[numeric_features]
 y_test = test_df[label]
 
-# --------------------------------------------------------------
-# Feature selection - Random Forest
-# --------------------------------------------------------------
-
-rf = RandomForestRegressor(n_estimators=500, random_state=42, n_jobs=-1)
-
-rf.fit(X_train, y_train)
-
-importance_df = pd.DataFrame(
-    {"feature": X_train.columns, "importance": rf.feature_importances_}
-)
-
-importance_df = importance_df.sort_values("importance", ascending=False)
-
-top10_features = importance_df.head(10)["feature"].tolist()
-
-print("\nTop 10 Features:")
-print(importance_df.head(10))
-
-# Selección definitiva de variables
-train_X = X_train[top10_features].copy()
-test_X = X_test[top10_features].copy()
-
-sns.barplot(data=importance_df.head(10), x="importance", y="feature")
-
-plt.title("Top 10 Features - Random Forest")
-plt.xlabel("Feature Importance")
-plt.ylabel("Feature")
-plt.show()
+train_X = X_train.copy()
+test_X = X_test.copy()
 
 # --------------------------------------------------------------
 # Model training
@@ -266,49 +224,33 @@ plt.legend()
 plt.show()
 
 # --------------------------------------------------------------
-# Error distribution
+# Error
 # --------------------------------------------------------------
-
+# Error distribution
 sns.histplot(data=results_df, x="diferencia", bins=40, kde=True)
-
 plt.axvline(0, color="black", linestyle="--")
-
 plt.axvline(bias, color="red", linestyle="--", label=f"Sesgo: {bias:.2f} h")
-
 plt.xlabel("Error de predicción (h)")
 plt.ylabel("Cantidad de equipos")
 plt.title("Distribución de errores - Ridge Regression")
 plt.legend()
 plt.show()
 
-sns.histplot(data=results_df, x="desviacion_pct", bins=50, kde=True)
-
-plt.axvline(0, color="black", linestyle="--")
-plt.axvline(-20, color="red", linestyle="--")
-plt.axvline(20, color="red", linestyle="--")
-
-plt.xlabel("Desviación porcentual (%)")
-plt.ylabel("Cantidad de equipos")
-plt.title("Distribución de desviaciones porcentuales")
-
-plt.show()
-
+# Ac. Error distribution
 sns.ecdfplot(data=results_df, x="error_absoluto_pct", stat="proportion")
-
 plt.axvline(10, color="green", linestyle="--")
 plt.axvline(20, color="orange", linestyle="--")
 plt.axvline(30, color="red", linestyle="--")
-
 plt.xlabel("Error porcentual absoluto (%)")
 plt.ylabel("Proporción acumulada de equipos")
 plt.title("Distribución acumulada del error")
-
+plt.xlim(0, 100)
+plt.legend()
 plt.show()
 
 # --------------------------------------------------------------
 # Performance by equipment type
 # --------------------------------------------------------------
-
 summary_df = (
     results_df.groupby("type")
     .agg(
@@ -334,9 +276,9 @@ summary_df["WAPE"] = (
 )
 
 summary_df = summary_df.sort_values("WAPE")
-
 print(summary_df)
 
+# Desempeño por tipología
 plt.figure(figsize=(15, 10))
 
 sns.boxplot(
@@ -350,14 +292,14 @@ plt.axvline(20, color="red", linestyle="--")
 plt.xlabel("Desviación porcentual (%)")
 plt.ylabel("Tipología de maquinaria")
 plt.title("Desempeño de Ridge Regression por tipología")
-
+plt.xlim(-100, 100)
 plt.show()
 
 # --------------------------------------------------------------
 # Ridge Regression coefficients
 # --------------------------------------------------------------
 
-coefficients_df = pd.DataFrame({"feature": top10_features, "coefficient": reg.coef_})
+coefficients_df = pd.DataFrame({"feature": numeric_features, "coefficient": reg.coef_})
 
 coefficients_df["abs_coefficient"] = coefficients_df["coefficient"].abs()
 

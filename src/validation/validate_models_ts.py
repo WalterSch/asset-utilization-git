@@ -41,7 +41,8 @@ for i, sigla in enumerate(siglas):
     print(f"Evaluando {i + 1}/{len(siglas)}: {sigla}")
 
     # Selección del equipo
-    df_set = df[df["sigla"] == sigla].copy()
+    activo = df.loc[df["sigla"] == sigla, "activo"].values[0]
+    df_set = df[df["activo"] == activo].copy()
     df_set = df_set.sort_values("FECHA")
 
     # Información del equipo
@@ -50,10 +51,29 @@ for i, sigla in enumerate(siglas):
     loc = df_set["loc"].iloc[0]
 
     # Eliminación de variables descriptivas
-    df_set = df_set.drop(columns=["sigla", "medidor", "type", "loc"])
+    df_set = df_set.drop(columns=["activo", "sigla", "medidor", "type", "loc"])
 
     # Features y target
-    features = list(df_set.columns[1:20])
+    df_set = df_set.dropna()
+
+    features = [
+        "delta",
+        "month",
+        "quarter",
+        "lag_1",
+        "lag_2",
+        "lag_3",
+        "lag_6",
+        "lag_12",
+        "rolling_mean_2",
+        "rolling_mean_3",
+        "rolling_mean_6",
+        "rolling_mean_12",
+        "rolling_std_3",
+        "rolling_std_6",
+        "rolling_std_12",
+    ]
+    # features = list(df_set.columns[1:20])
     label = "target"
 
     # División cronológica
@@ -163,6 +183,8 @@ for i, sigla in enumerate(siglas):
 results_df = pd.DataFrame(results)
 skipped_df = pd.DataFrame(skipped)
 
+results_df.to_excel("../../data/interim/validate_results.xlsx")
+
 if not results_df.empty:
     predictions_df = pd.concat(predictions_list, ignore_index=True)
 
@@ -172,21 +194,24 @@ if not results_df.empty:
 else:
     print("No existen equipos con historial suficiente.")
 
+# ==========================================
+# Uso anual real vs predicho
+# ==========================================
+
+desc = "CARGADOR FRONTAL"
+
 plt.figure(figsize=(10, 5))
-plt.hist(results_df[results_df["type"] == "FURGON PESAJE"]["diferencia"], bins=30)
+plt.hist(results_df[results_df["type"] == desc]["diferencia"], bins=30)
 plt.axvline(0, color="red", linestyle="--")
 plt.xlabel("Error")
 plt.ylabel("Frecuencia")
 plt.title("Distribución de errores")
 plt.show()
 
-results_df.to_excel("../../data/interim/validate_results.xlsx")
-
-
 results = pd.DataFrame(
     {
-        "real": results_df[results_df["type"] == "CAMIONETA"]["uso_real"],
-        "pred": results_df[results_df["type"] == "CAMIONETA"]["uso_predicho"],
+        "real": results_df[results_df["type"] == desc]["uso_real"],
+        "pred": results_df[results_df["type"] == desc]["uso_predicho"],
     }
 )
 
@@ -197,6 +222,144 @@ plt.plot(results["pred"].values, label="Predicho")
 plt.legend()
 plt.title("Uso anual real vs predicho")
 plt.show()
+
+# --------------------------------------------------------------
+# Global performance metrics
+# --------------------------------------------------------------
+# HOROMET
+results_df_hr = results_df[results_df["medidor"] == "HOROMET"]
+mae = mean_absolute_error(results_df_hr["uso_real"], results_df_hr["uso_predicho"])
+rmse = np.sqrt(
+    mean_squared_error(results_df_hr["uso_real"], results_df_hr["uso_predicho"])
+)
+r2 = r2_score(results_df_hr["uso_real"], results_df_hr["uso_predicho"])
+print("\nGlobal Performance (hr)")
+print(f"MAE  : {mae:,.2f}")
+print(f"RMSE : {rmse:,.2f}")
+print(f"R²   : {r2:.4f}")
+
+# ODOMKM
+results_df_km = results_df[results_df["medidor"] == "ODOMKM"]
+mae = mean_absolute_error(results_df_km["uso_real"], results_df_km["uso_predicho"])
+rmse = np.sqrt(
+    mean_squared_error(results_df_km["uso_real"], results_df_km["uso_predicho"])
+)
+r2 = r2_score(results_df_km["uso_real"], results_df_km["uso_predicho"])
+print("\nGlobal Performance (km)")
+print(f"MAE  : {mae:,.2f}")
+print(f"RMSE : {rmse:,.2f}")
+print(f"R²   : {r2:.4f}")
+
+# --------------------------------------------------------------
+# Individual asset validation
+# --------------------------------------------------------------
+# Diferencia
+results_df["diferencia"] = results_df["uso_real"] - results_df["uso_predicho"]
+# Error absoluto
+results_df["error_absoluto"] = results_df["diferencia"].abs()
+# Desviación porcentual
+results_df["desviacion_pct"] = (
+    results_df["diferencia"].div(results_df["uso_real"].replace(0, np.nan)).mul(100)
+)
+# Error porcentual absoluto
+results_df["error_absoluto_pct"] = results_df["desviacion_pct"].abs()
+# Ordenamiento
+results_df = results_df.sort_values("error_absoluto_pct")
+results_df = results_df.reset_index(drop=True)
+print(results_df.head(10))
+
+# --------------------------------------------------------------
+# Global error analysis
+# --------------------------------------------------------------
+# HOROMET
+results_df_hr = results_df[results_df["medidor"] == "HOROMET"]
+error = results_df_hr["error_absoluto_pct"].dropna()
+bias = results_df_hr["diferencia"].mean()
+std_error = results_df_hr["diferencia"].std()
+uso_real = results_df_hr["uso_real"].sum()
+uso_predicho = results_df_hr["uso_predicho"].sum()
+
+# Desviación acumulada
+desviacion_global = (
+    100 * (uso_real - uso_predicho) / uso_real if uso_real != 0 else np.nan
+)
+
+# Weighted Absolute Percentage Error
+wape = (
+    100 * results_df_hr["error_absoluto"].sum() / results_df_hr["uso_real"].abs().sum()
+    if results_df_hr["uso_real"].abs().sum() != 0
+    else np.nan
+)
+
+print("\nGlobal Error Analysis")
+
+print(f"Registros evaluados: {len(results_df_hr)}")
+print(f"Activos evaluados: {results_df_hr['sigla'].nunique()}")
+print(f"Registros con error porcentual válido: {len(error)}")
+
+print(f"Uso real: {uso_real:,.0f} h")
+print(f"Uso predicho: {uso_predicho:,.0f} h")
+
+print(f"Desviación global: {desviacion_global:.2f}%")
+print(f"Sesgo promedio: {bias:.2f} h")
+print(f"Desviación estándar del error: {std_error:.2f} h")
+
+print(f"MAPE: {error.mean():.2f}%")
+print(f"WAPE: {wape:.2f}%")
+print(f"Error mediano: {error.median():.2f}%")
+
+print(f"Percentil 75: {error.quantile(0.75):.2f}%")
+print(f"Percentil 90: {error.quantile(0.90):.2f}%")
+print(f"Percentil 95: {error.quantile(0.95):.2f}%")
+
+print(f"Error <= 10%: {(error <= 10).mean() * 100:.2f}%")
+print(f"Error <= 20%: {(error <= 20).mean() * 100:.2f}%")
+print(f"Error <= 30%: {(error <= 30).mean() * 100:.2f}%")
+
+# ODOMKM
+results_df_km = results_df[results_df["medidor"] == "ODOMKM"]
+error = results_df_km["error_absoluto_pct"].dropna()
+bias = results_df_km["diferencia"].mean()
+std_error = results_df_km["diferencia"].std()
+uso_real = results_df_km["uso_real"].sum()
+uso_predicho = results_df_km["uso_predicho"].sum()
+
+# Desviación acumulada
+desviacion_global = (
+    100 * (uso_real - uso_predicho) / uso_real if uso_real != 0 else np.nan
+)
+
+# Weighted Absolute Percentage Error
+wape = (
+    100 * results_df_km["error_absoluto"].sum() / results_df_km["uso_real"].abs().sum()
+    if results_df_km["uso_real"].abs().sum() != 0
+    else np.nan
+)
+
+print("\nGlobal Error Analysis")
+
+print(f"Registros evaluados: {len(results_df_km)}")
+print(f"Activos evaluados: {results_df_km['sigla'].nunique()}")
+print(f"Registros con error porcentual válido: {len(error)}")
+
+print(f"Uso real: {uso_real:,.0f} km")
+print(f"Uso predicho: {uso_predicho:,.0f} km")
+
+print(f"Desviación global: {desviacion_global:.2f}%")
+print(f"Sesgo promedio: {bias:.2f} km")
+print(f"Desviación estándar del error: {std_error:.2f} km")
+
+print(f"MAPE: {error.mean():.2f}%")
+print(f"WAPE: {wape:.2f}%")
+print(f"Error mediano: {error.median():.2f}%")
+
+print(f"Percentil 75: {error.quantile(0.75):.2f}%")
+print(f"Percentil 90: {error.quantile(0.90):.2f}%")
+print(f"Percentil 95: {error.quantile(0.95):.2f}%")
+
+print(f"Error <= 10%: {(error <= 10).mean() * 100:.2f}%")
+print(f"Error <= 20%: {(error <= 20).mean() * 100:.2f}%")
+print(f"Error <= 30%: {(error <= 30).mean() * 100:.2f}%")
 
 # --------------------------------------------------------------
 # Performance classification
@@ -222,10 +385,11 @@ print(evaluation_df)
 # --------------------------------------------------------------
 # Real vs predicted
 # --------------------------------------------------------------
+# HOROMET
+result_df_hr = results_df[results_df["medidor"] == "HOROMET"]
+r2 = r2_score(result_df_hr["uso_real"], result_df_hr["uso_predicho"])
 
 plt.figure(figsize=(8, 8))
-
-result_df_hr = results_df[results_df["medidor"] == "HOROMET"]
 
 sns.scatterplot(data=result_df_hr, x="uso_real", y="uso_predicho", alpha=0.5)
 
@@ -241,6 +405,126 @@ plt.xlabel("Utilización real (h)")
 plt.ylabel("Utilización predicha (h)")
 plt.title(f"XGBoost - R² = {r2:.3f}")
 plt.legend()
+plt.show()
+
+# ODOMKM
+result_df_km = results_df[results_df["medidor"] == "ODOMKM"]
+r2 = r2_score(results_df_km["uso_real"], results_df_km["uso_predicho"])
+
+plt.figure(figsize=(8, 8))
+
+sns.scatterplot(data=result_df_km, x="uso_real", y="uso_predicho", alpha=0.5)
+
+min_value = min(result_df_km["uso_real"].min(), result_df_km["uso_predicho"].min())
+
+max_value = max(result_df_km["uso_real"].max(), result_df_km["uso_predicho"].max())
+
+plt.plot(
+    [min_value, max_value], [min_value, max_value], "r--", label="Predicción perfecta"
+)
+
+plt.xlabel("Utilización real (h)")
+plt.ylabel("Utilización predicha (h)")
+plt.title(f"XGBoost - R² = {r2:.3f}")
+plt.legend()
+plt.show()
+
+# --------------------------------------------------------------
+# Error
+# --------------------------------------------------------------
+# HOROMET
+# Error distribution
+bias = results_df_hr["diferencia"].mean()
+sns.histplot(data=results_df_hr, x="diferencia", bins=40, kde=True)
+plt.axvline(0, color="black", linestyle="--")
+plt.axvline(bias, color="red", linestyle="--", label=f"Sesgo: {bias:.2f} h")
+plt.xlabel("Error de predicción (h)")
+plt.ylabel("Cantidad de equipos")
+plt.title("Distribución de errores - XGBoost")
+plt.legend()
+plt.show()
+
+# Ac. Error distribution
+sns.ecdfplot(data=results_df_hr, x="error_absoluto_pct", stat="proportion")
+plt.axvline(10, color="green", linestyle="--")
+plt.axvline(20, color="orange", linestyle="--")
+plt.axvline(30, color="red", linestyle="--")
+plt.xlabel("Error porcentual absoluto (%)")
+plt.ylabel("Proporción acumulada de equipos")
+plt.title("Distribución acumulada del error")
+plt.xlim(0, 100)
+plt.legend()
+plt.show()
+
+# ODOMKM
+# Error distribution
+bias = results_df_km["diferencia"].mean()
+sns.histplot(data=results_df_km, x="diferencia", bins=40, kde=True)
+plt.axvline(0, color="black", linestyle="--")
+plt.axvline(bias, color="red", linestyle="--", label=f"Sesgo: {bias:.2f} km")
+plt.xlabel("Error de predicción (km)")
+plt.ylabel("Cantidad de equipos")
+plt.title("Distribución de errores - XGBoost")
+plt.legend()
+plt.show()
+
+# Ac. Error distribution
+sns.ecdfplot(data=results_df_km, x="error_absoluto_pct", stat="proportion")
+plt.axvline(10, color="green", linestyle="--")
+plt.axvline(20, color="orange", linestyle="--")
+plt.axvline(30, color="red", linestyle="--")
+plt.xlabel("Error porcentual absoluto (%)")
+plt.ylabel("Proporción acumulada de equipos")
+plt.title("Distribución acumulada del error")
+plt.xlim(0, 100)
+plt.legend()
+plt.show()
+
+# --------------------------------------------------------------
+# Performance by equipment type
+# --------------------------------------------------------------
+summary_df = (
+    results_df.groupby("type")
+    .agg(
+        cantidad_equipos=("sigla", "nunique"),
+        uso_real=("uso_real", "sum"),
+        uso_predicho=("uso_predicho", "sum"),
+        diferencia=("diferencia", "sum"),
+        MAE=("error_absoluto", "mean"),
+        error_total=("error_absoluto", "sum"),
+        MAPE=("error_absoluto_pct", "mean"),
+        error_mediano_pct=("error_absoluto_pct", "median"),
+        desviacion_std=("desviacion_pct", "std"),
+    )
+    .reset_index()
+)
+
+summary_df["desviacion_global_pct"] = (
+    summary_df["diferencia"] / summary_df["uso_real"].replace(0, np.nan) * 100
+)
+
+summary_df["WAPE"] = (
+    summary_df["error_total"] / summary_df["uso_real"].replace(0, np.nan) * 100
+)
+
+summary_df = summary_df.sort_values("WAPE")
+print(summary_df)
+
+# Desempeño por tipología
+plt.figure(figsize=(15, 10))
+
+sns.boxplot(
+    data=results_df, x="desviacion_pct", y="type", order=summary_df["type"].tolist()
+)
+
+plt.axvline(0, color="black", linestyle="--")
+plt.axvline(-20, color="red", linestyle="--")
+plt.axvline(20, color="red", linestyle="--")
+
+plt.xlabel("Desviación porcentual (%)")
+plt.ylabel("Tipología de maquinaria")
+plt.title("Desempeño de Ridge Regression por tipología")
+plt.xlim(-100, 100)
 plt.show()
 
 # --------------------------------------------------------------
